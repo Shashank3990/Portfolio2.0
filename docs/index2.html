@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Frontend Developer | Obsidian Interactive Portfolio</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Removed three.js: The new effect uses standard 2D Canvas -->
+    
+    <!-- Load Firebase -->
+    <script type="module">
+        // Mandatory Firebase imports
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global variables provided by the environment
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let app;
+        let db;
+        let auth;
+        let userId = null;
+
+        // Function to initialize and authenticate Firebase
+        async function initializeFirebase() {
+            try {
+                if (Object.keys(firebaseConfig).length === 0) {
+                    console.warn("Firebase config is missing. Data features will be disabled.");
+                    return;
+                }
+                
+                // Set debug logging for Firestore
+                setLogLevel('error');
+                
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // Authenticate the user
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        console.log("Firebase authenticated. User ID:", userId);
+                        // The user ID is crucial for constructing Firestore paths
+                        document.getElementById('user-id-display').textContent = userId;
+                    } else {
+                        // This path shouldn't typically happen with custom tokens/anonymous sign-in
+                        console.log("No user signed in (Firebase).");
+                        userId = null;
+                        document.getElementById('user-id-display').textContent = 'Not Authenticated';
+                    }
+                });
+
+            } catch (error) {
+                console.error("Firebase Initialization/Authentication Error:", error);
+            }
+        }
+
+        // Call initialization function
+        initializeFirebase();
+    </script>
+    <style>
+        /* Custom CSS for the DARK, interactive theme */
+        :root {
+            --background-color: #1a1a2e; /* Deep Obsidian Blue */
+            --primary-color: #00bcd4; /* Cyan/Aqua accent for high contrast */
+            --text-color: #f0f4f8; /* Off-white text */
+            --card-background: rgba(43, 45, 66, 0.7); /* Darker transparent card */
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--background-color);
+            color: var(--text-color);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+    
+    /* === NEW IMAGE STYLE START (Insert this) === */
+    .profile-image {
+        width: 150px; /* Set a specific size */
+        height: 150px;
+        border-radius: 50%; /* Makes it a perfect circle */
+        object-fit: cover; /* Ensures the image fills the circle without distortion */
+        margin: 0 auto 1.5rem auto; /* Centers the image and adds space below */
+        border: 4px solid var(--primary-color); /* Adds a nice cyan border */
+        box-shadow: 0 0 15px rgba(0, 188, 212, 0.4); /* Subtle glow effect */
+    }
+        
+        /* The main container for content */
+        .portfolio-content {
+            position: relative;
+            z-index: 20; /* Ensure content is above the Canvas */
+        }
+
+        /* Canvas positioning for interactive background effect */
+        #bg-canvas {
+            position: fixed; /* Fixed to cover the entire viewport */
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1; /* Behind content, but over background */
+            pointer-events: none; /* Crucial: ensures links/buttons are clickable */
+        }
+
+        /* Card Style for Sections (Dark & Elevated) */
+        .section-card {
+            background: var(--card-background);
+            border: 1px solid rgba(0, 188, 212, 0.1); /* Subtle cyan border */
+            border-radius: 0.75rem; /* rounded-xl */
+            padding: 3rem;
+            margin-bottom: 2.5rem;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5); /* Stronger dark shadow */
+        }
+        
+        /* Highlight Color for Headings */
+        .highlight-text {
+            color: var(--primary-color);
+        }
+
+        /* Experience entry style */
+        .experience-entry {
+            border-left: 4px solid rgba(255, 255, 255, 0.1); /* Light gray timeline */
+            padding-left: 1.5rem;
+            margin-left: 0.5rem;
+            position: relative;
+        }
+        .experience-entry::before {
+            content: '';
+            position: absolute;
+            left: -8px;
+            top: 5px;
+            width: 20px;
+            height: 14px;
+            background: var(--primary-color);
+            border-radius: 50%;
+            border: 3px solid #1a1a2e; /* Matches body background */
+            box-shadow: 0 0 0 2px var(--primary-color);
+        }
+    </style>
+</head>
+<body class="selection:bg-cyan-600 selection:text-white">
+
+    <!-- Interactive Canvas Background -->
+    <canvas id="bg-canvas"></canvas>
+
+    <div id="hero-section" class="relative min-h-[50vh] flex items-center justify-center border-b border-gray-800 overflow-hidden">
+    
+    <div class="portfolio-content text-center px-4 max-w-5xl py-20">
+        
+        <img src="shashank.jpg" alt="Shashank M's profile photo" class="profile-image">
+
+        <h1 class="text-6xl md:text-7xl font-extrabold tracking-tight mb-4">
+            <span class="block text-gray-100">Hi, I'm am Shashank M</span>
+        </h1>
+        <p class="text-3xl md:text-4xl font-light mb-6 text-gray-300">
+            Frontend Developer | <span class="highlight-text font-bold">Building high-impact web products.</span>
+        </p>
+        <p class="text-lg text-gray-400 max-w-2xl mx-auto mb-8">
+            Specializing in robust, accessible, and performance-driven React applications and Design Systems.
+        </p>
+        <div class="space-x-4">
+            <a href="#projects" class="inline-block px-8 py-3 bg-cyan-600 text-white font-semibold rounded-lg hover:bg-cyan-700 transition duration-300 shadow-lg shadow-cyan-500/30">
+                View Projects
+            </a>
+            <a href="#contact" class="inline-block px-8 py-3 border border-gray-600 text-gray-300 font-semibold rounded-lg hover:bg-gray-800 transition duration-300">
+                Get In Touch
+            </a>
+        </div>
+    </div>
+</div>
+
+    <!-- Main Portfolio Content Sections -->
+    <main class="portfolio-content max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mt-10">
+        
+        <section id="about" class="section-card">
+            <h2 class="text-3xl font-bold highlight-text mb-6 pb-2 border-b border-gray-700">Profile Summary</h2>
+            <p class="text-gray-300 leading-relaxed text-lg">
+                Motivated Junior Frontend Developer eager to build responsive, modern web applications. Solid foundational skills in [e.g., JavaScript, React, and RESTful APIs] demonstrated through personal and capstone projects. Quick learner committed to writing clean, maintainable code and collaborating effectively within a team setting.
+            </p>
+        </section>
+
+        <main class="portfolio-content max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mt-10">
+
+    <section id="education" class="section-card">
+    <h2 class="text-3xl font-bold highlight-text mb-8 pb-2 border-b border-gray-700">Education & Certifications</h2>
+
+    <div class="experience-entry mb-8">
+        <h3 class="text-xl font-bold text-gray-100">Bachelor of Technology in Electronics and Communication</h3>
+        <p class="text-gray-400 font-medium">Presidency University | 2022 — 2026</p>
+        <ul class="list-disc list-outside text-gray-400 mt-2 ml-4 space-y-1">
+<li>Relevant Coursework: Object-Oriented Programming, Data Structures & Algorithms, Computer Networks, and Digital Logic Design (demonstrating strong logical foundation).</li>
+    <li>Honors: Graduated with Distinction.</li>
+    <li>Capstone Project:** Developed a **real-time device monitoring system**. Created the interactive **Frontend Dashboard** using React to display sensor data and control device parameters via a proprietary API.</li>
+        </ul>
+    </div>
+
+    <div class="experience-entry mb-8">
+        <h3 class="text-xl font-bold text-gray-100">Diploma in Electronics and Communication</h3>
+        <p class="text-gray-400 font-medium">Impact Polytechinic | 2020 — 2022</p>
+        <ul class="list-disc list-outside text-gray-400 mt-2 ml-4 space-y-1">
+<li>Foundational Skills: Focused on practical application of **Circuits**, **Instrumentation**, and **Digital Systems** principles.</li>
+        <li>Software Relevance:** Developed core logic and problem-solving skills critical for programming and system architecture.</li>
+        <li>Project: Built a simple remote control system using microcontrollers.</li>
+        </ul>
+    </div>
+
+    <div class="experience-entry mb-8">
+        <h3 class="text-xl font-bold text-gray-100">Frontend Web Development Certification</h3>
+        <p class="text-gray-400 font-medium">Online Coding Bootcamp | 2025</p>
+        <ul class="list-disc list-outside text-gray-400 mt-2 ml-4 space-y-1">
+            <li>Intensive 12-week program focusing on modern JavaScript, React, TextScript, Node.js</li>
+            <li>Completed over 500 hours of practical coding challenges and project development.</li>
+        </ul>
+    </div>
+    </section>        
+    
+    <section id="projects" class="section-card">
+        <h2 class="text-3xl font-bold highlight-text mb-8 pb-2 border-b border-gray-700">Featured Projects</h2>
+        
+        <div class="grid md:grid-cols-2 gap-10">
+
+            <div class="experience-entry mb-8">
+                <h3 class="text-xl font-bold text-gray-100">Book Finder API</h3>
+                <img src="Book-Finder-Api.png" alt="Screenshot of the Book Finder API project interface" class="w-full h-auto rounded-lg my-4 border border-gray-700">
+                
+                <ul class="list-disc list-outside text-gray-400 mt-2 ml-4 space-y-1">
+                    <li>Project Goal: Built a dynamic, responsive web application that enables users to search for books and access detailed information using the **Google Books API**.</li>
+                    <li>Technical Implementation: Utilized **React components** to efficiently handle state and render the user interface.</li>
+                    <li>Key Achievement: Focused on ensuring a smooth user experience by incorporating input debouncing and comprehensive error handling for API requests.</li>
+                </ul>
+            </div>
+
+            <div class="experience-entry mb-8">
+                <h3 class="text-xl font-bold text-gray-100">Weather API</h3>
+                <img src="Weather-Application.jpg" alt="Screenshot of the Weather Application interface" class="w-full h-auto rounded-lg my-4 border border-gray-700">
+                
+                <ul class="list-disc list-outside text-gray-400 mt-2 ml-4 space-y-1">
+                    <li>Project Goal: Created a clean, responsive single-page application to display real-time weather and a 5-day forecast for any city.</li>
+                    <li>API Integration: Successfully integrated the **OpenWeatherMap API** using asynchronous JavaScript to fetch and parse complex JSON data.</li>
+                    <li>Key Frontend Skills: Designed a dynamic UI that changes visuals icons, background colors based on current weather conditions.</li>
+                </ul>
+            </div>
+
+            <div class="experience-entry mb-8">
+                <h3 class="text-xl font-bold text-gray-100">Flight Tracker API</h3>
+                <img src="Flights-Tracker-API.png" alt="Screenshot of the Flight Tracker API dashboard" class="w-full h-auto rounded-lg my-4 border border-gray-700">
+                
+                <ul class="list-disc list-outside text-gray-400 mt-2 ml-4 space-y-1">
+                    <li>Project Goal: Developed a real-time flight tracking dashboard displaying live status, delays, and schedule changes for commercial flights.</li>
+                    <li>API Integration: Integrated the AviationStack, FlightAware to fetch and visualize live aircraft positions and comprehensive flight metadata.</li>
+                    <li>Key Frontend Skills: Utilized **React** and mapping libraries (Leaflet/Google Maps) to plot live flight paths and dynamic markers.</li>
+                </ul>
+            </div>
+            
+            <div class="experience-entry mb-8">
+                <h3 class="text-xl font-bold text-gray-100">AI Chatbot API</h3>
+                <img src="AI.webp">
+                
+                <ul class="list-disc list-outside text-gray-400 mt-2 ml-4 space-y-1">
+                    <li>The AI Chatbot API is a RESTful endpoint designed to accept natural language input and authenticate secure data exchange with the core AI service. It leverages Natural Language Processing (NLP) to interpret user intent, fetch relevant data from internal or external databases, and generate a contextual response. This allows for the rapid deployment of scalable, multimodal conversational agents. Effectively, it abstracts the complex AI logic, providing a clean interface for frontend systems.</li>  
+                </ul>
+            </div> 
+        </div>
+        </section>
+    </main>
+
+
+        <section id="skills" class="section-card">
+            <h2 class="text-3xl font-bold highlight-text mb-6 pb-2 border-b border-gray-700">Technical Stack</h2>
+            <div class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-7 gap-4 text-center">
+                <div class="p-3 bg-gray-800 text-cyan-400 rounded-lg font-semibold shadow-inner">React</div>
+                <div class="p-3 bg-gray-800 text-cyan-400 rounded-lg font-semibold shadow-inner">TypeScript</div>
+                <div class="p-3 bg-gray-800 text-cyan-400 rounded-lg font-semibold shadow-inner">Next.js</div>
+                <div class="p-3 bg-gray-800 text-cyan-400 rounded-lg font-semibold shadow-inner">Tailwind CSS</div>
+                <div class="p-3 bg-gray-800 text-cyan-400 rounded-lg font-semibold shadow-inner">HTML</div>
+                <div class="p-3 bg-gray-800 text-cyan-400 rounded-lg font-semibold shadow-inner">CSS 5</div>
+                <div class="p-3 bg-gray-800 text-cyan-400 rounded-lg font-semibold shadow-inner">JavaScript</div>
+            </div>
+        </section>
+
+
+        <section id="contact" class="section-card text-center">
+            <h2 class="text-3xl font-bold highlight-text mb-4">Let's Connect</h2>
+            <p class="text-gray-400 mb-8 text-lg">Download my full resume or reach out directly to discuss new opportunities.</p>
+            <a href="mailto:shashank399swami@gmail.com" class="inline-block px-10 py-4 bg-cyan-600 text-white font-bold text-xl rounded-lg shadow-lg shadow-cyan-500/30 hover:bg-cyan-700 transition duration-300 transform hover:scale-105">
+    Email Me Directly
+</a>
+            </a>
+            <div class="mt-6 text-sm text-gray-500 space-x-6">
+    <a href="https://www.linkedin.com/in/shashank399?utm_source=share_via&utm_content=profile&utm_medium=member_android" target="_blank" class="hover:text-cyan-400 transition">LinkedIn</a>
+    <span class="text-gray-700">|</span>
+    <a href="https://www.instagram.com/raider_sh_ash_ank?igsh=MWNpeXM0cWd3ZDJqMw==" target="_blank" class="hover:text-cyan-400 transition">Instagram</a> 
+    <span class="text-gray-700">|</span>
+    <a href="YOUR_CV_PDF_LINK" target="_blank" class="hover:text-cyan-400 transition">Download CV (PDF)</a> 
+</div>
+        </section>
+
+        <footer class="text-center py-6 text-gray-500 text-sm">
+            &copy; 2024 Shashank. All rights reserved.
+        </footer>
+
+    </main>
+
+    <!-- Canvas Animation Logic for Cursor-Following Particles -->
+    <script>
+        const canvas = document.getElementById('bg-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        const numParticles = 80; // Fewer, larger particles for smooth flow
+        const interactionRadius = 150; // Radius around the mouse to affect particles
+        let mouse = { x: null, y: null };
+        let animationFrameId;
+
+        // Set up mouse/touch tracking
+        window.addEventListener('mousemove', (event) => {
+            mouse.x = event.clientX;
+            mouse.y = event.clientY;
+        });
+
+        window.addEventListener('mouseleave', () => {
+            mouse.x = null;
+            mouse.y = null;
+        });
+        
+        window.addEventListener('touchstart', (event) => {
+            if (event.touches.length > 0) {
+                mouse.x = event.touches[0].clientX;
+                mouse.y = event.touches[0].clientY;
+            }
+        });
+
+        window.addEventListener('touchmove', (event) => {
+            if (event.touches.length > 0) {
+                mouse.x = event.touches[0].clientX;
+                mouse.y = event.touches[0].clientY;
+            }
+        });
+
+        window.addEventListener('touchend', () => {
+            mouse.x = null;
+            mouse.y = null;
+        });
+
+
+        class Particle {
+            constructor() {
+                this.x = Math.random() * canvas.width;
+                this.y = Math.random() * canvas.height;
+                this.size = Math.random() * 2 + 1; // Size between 1px and 3px
+                this.baseX = this.x;
+                this.baseY = this.y;
+                this.density = (Math.random() * 30) + 1; // Used for speed/inertia
+            }
+
+            draw() {
+                ctx.fillStyle = 'rgba(0, 188, 212, 0.6)'; // Cyan color
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            update() {
+                let dx = mouse.x - this.x;
+                let dy = mouse.y - this.y;
+                let distance = Math.sqrt(dx * dx + dy * dy);
+                let forceDirectionX = dx / distance;
+                let forceDirectionY = dy / distance;
+                
+                // Calculate force strength based on proximity
+                let maxDistance = interactionRadius;
+                let force = (maxDistance - distance) / maxDistance;
+                let directionX = forceDirectionX * force * this.density * 0.5;
+                let directionY = forceDirectionY * force * this.density * 0.5;
+
+                if (distance < interactionRadius) {
+                    // Pull particle toward the mouse
+                    this.x -= directionX;
+                    this.y -= directionY;
+                } else {
+                    // Push particle back toward its base position
+                    if (this.x !== this.baseX) {
+                        let dx = this.x - this.baseX;
+                        this.x -= dx / 15; // Slow return speed
+                    }
+                    if (this.y !== this.baseY) {
+                        let dy = this.y - this.baseY;
+                        this.y -= dy / 15; // Slow return speed
+                    }
+                }
+                
+                // Keep particles within bounds
+                if (this.x > canvas.width || this.x < 0) this.x = this.baseX;
+                if (this.y > canvas.height || this.y < 0) this.y = this.baseY;
+            }
+        }
+
+        function initParticles() {
+            particles = [];
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            // Initialize particles across the entire viewport
+            for (let i = 0; i < numParticles; i++) {
+                particles.push(new Particle());
+            }
+        }
+
+        function handleResize() {
+            initParticles(); // Re-initialize particles on resize
+        }
+
+        function animateParticles() {
+            animationFrameId = requestAnimationFrame(animateParticles);
+            // Clear the canvas with a slight opacity for a subtle trailing effect
+            ctx.fillStyle = 'rgba(26, 26, 46, 0.1)'; 
+            ctx.fillRect(0, 0, canvas.width, canvas.height); 
+
+            for (let i = 0; i < particles.length; i++) {
+                particles[i].update();
+                particles[i].draw();
+            }
+        }
+
+        // Initialize and start on load
+        window.onload = function () {
+            handleResize();
+            window.addEventListener('resize', handleResize);
+            animateParticles();
+        }
+
+    </script>
+</body>
+</html>
